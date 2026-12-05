@@ -1,4 +1,7 @@
 mod ffi;
+mod wasi_host;
+
+pub use wasi_host::wss_serve_realtime_calcit_ffi_async_v1;
 
 calcit_native_ffi::export_buffer_abi_v1!();
 calcit_native_ffi::export_async_abi_v1!();
@@ -30,8 +33,8 @@ static CLIENTS: LazyLock<RwLock<HashMap<u64, ClientHandle>>> = LazyLock::new(|| 
 static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
 static NEXT_SERVER_CONTEXT: AtomicU64 = AtomicU64::new(1);
 
-struct ServerControl {
-  cancelled: AtomicBool,
+pub(crate) struct ServerControl {
+  pub(crate) cancelled: AtomicBool,
 }
 
 static SERVER_CONTROLS: LazyLock<Mutex<HashMap<u64, Arc<ServerControl>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -292,7 +295,7 @@ fn allocate_client_id() -> Result<u64, String> {
   Ok(client_id)
 }
 
-fn register_server_control() -> Result<(u64, Arc<ServerControl>), String> {
+pub(crate) fn register_server_control() -> Result<(u64, Arc<ServerControl>), String> {
   let control = Arc::new(ServerControl {
     cancelled: AtomicBool::new(false),
   });
@@ -308,13 +311,18 @@ fn register_server_control() -> Result<(u64, Arc<ServerControl>), String> {
   }
 }
 
-fn remove_server_control(context: u64) {
+pub(crate) fn remove_server_control(context: u64) {
   if let Ok(mut controls) = SERVER_CONTROLS.lock() {
     controls.remove(&context);
   }
 }
 
-unsafe extern "C" fn cancel_wss_server(task_context: u64, _task_handle: u64, reason_ptr: *const u8, reason_len: usize) -> i32 {
+pub(crate) unsafe extern "C" fn cancel_wss_server(
+  task_context: u64,
+  _task_handle: u64,
+  reason_ptr: *const u8,
+  reason_len: usize,
+) -> i32 {
   catch_unwind(AssertUnwindSafe(|| {
     if reason_ptr.is_null() && reason_len != 0 {
       return ASYNC_STATUS_INVALID_PAYLOAD;
@@ -332,11 +340,11 @@ unsafe extern "C" fn cancel_wss_server(task_context: u64, _task_handle: u64, rea
   .unwrap_or(ASYNC_STATUS_INTERNAL_ERROR)
 }
 
-fn websocket_error_is_retryable(error: &WebSocketError) -> bool {
+pub(crate) fn websocket_error_is_retryable(error: &WebSocketError) -> bool {
   matches!(error, WebSocketError::Io(io_error) if matches!(io_error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted))
 }
 
-fn complete_websocket_handshake(stream: TcpStream, control: &ServerControl) -> Result<WebSocket<TcpStream>, String> {
+pub(crate) fn complete_websocket_handshake(stream: TcpStream, control: &ServerControl) -> Result<WebSocket<TcpStream>, String> {
   stream
     .set_nonblocking(true)
     .map_err(|error| format!("failed to configure nonblocking WebSocket handshake: {error}"))?;

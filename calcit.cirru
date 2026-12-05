@@ -158,6 +158,73 @@
           :require
             wss.$meta :refer $ calcit-dirname
             wss.util :refer $ get-dylib-path
+    'wss.realtime $ %{} 'FileEntry
+      :defs $ {}
+        'EngineError $ %{} 'CodeEntry
+          :doc "|Closed component boundary error enum matching WIT declaration order"
+          :code $ quote $ defenum EngineError (:invalid-wire String) (:invalid-snapshot String) (:unknown-op String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'OutboundFrame $ %{} 'CodeEntry
+          :doc "|Outbound frame sent by a calcit:realtime@0.1.0 component to one connected session"
+          :code $ quote $ defstruct OutboundFrame (:sid UInt32) (:payload String)
+          :examples $ []
+          :schema $ quote StructDef
+        'StepResult $ %{} 'CodeEntry
+          :doc "|Realtime step outcome matching WIT declaration order (frames, dirty, reel-length)"
+          :code $ quote $ defstruct StepResult
+            :frames $ List OutboundFrame
+            :dirty Bool
+            :reel-length UInt32
+          :examples $ []
+          :schema $ quote StructDef
+        'classify-wire-error $ %{} 'CodeEntry
+          :doc "|Classify a wire decode error string into EngineError :unknown-op or :invalid-wire"
+          :code $ quote $ defn classify-wire-error (msg)
+            if
+              and
+                &>= (&str:count msg) 8
+                &= (&str:slice msg 0 8) "|Unknown "
+              EngineError :unknown-op msg
+              EngineError :invalid-wire msg
+          :examples $ []
+          :schema $ quote $ Fn String (-> EngineError)
+          :tests $ [] $ %{} 'TestEntry (:name |cases)
+            :code $ quote $ do
+              assert= (classify-wire-error "|Unknown op :foo") (EngineError :unknown-op "|Unknown op :foo")
+              assert= (classify-wire-error |bad-edn) (EngineError :invalid-wire |bad-edn)
+        'to-u32 $ %{} 'CodeEntry
+          :doc "|Clamp runtime Number to UInt32 for the WIT realtime boundary"
+          :code $ quote $ defn to-u32 (n)
+            match (number->uint32 n)
+              (:ok v) v
+              (:err _)
+                .unwrap $ number->uint32 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> UInt32)
+          :tests $ [] $ %{} 'TestEntry (:name |clamp)
+            :code $ quote $ do
+              assert= (to-u32 42)
+                .unwrap $ number->uint32 42
+              assert= (to-u32 -5)
+                .unwrap $ number->uint32 0
+        'to-u64 $ %{} 'CodeEntry
+          :doc "|Clamp runtime Number to UInt64 for the WIT realtime boundary"
+          :code $ quote $ defn to-u64 (n)
+            match (number->uint64 n)
+              (:ok v) v
+              (:err _)
+                .unwrap $ number->uint64 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> UInt64)
+          :tests $ [] $ %{} 'TestEntry (:name |clamp)
+            :code $ quote $ do
+              assert= (to-u64 100)
+                .unwrap $ number->uint64 100
+              assert= (to-u64 -1)
+                .unwrap $ number->uint64 0
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns wss.realtime
     'wss.test $ %{} 'FileEntry
       :defs $ {}
         'demo! $ %{} 'CodeEntry (:doc |)
@@ -211,3 +278,31 @@
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns wss.util
           :require $ wss.$meta :refer $ calcit-dirname calcit-filename
+    'wss.wasi $ %{} 'FileEntry
+      :defs $ {}
+        'RealtimeHostConfig $ %{} 'CodeEntry
+          :doc "|Configuration for hosting a calcit:realtime@0.1.0 WASI Component"
+          :code $ quote $ defstruct RealtimeHostConfig (:component-path String)
+            :storage-path $ Option String
+            :host String
+            :port Number
+            :max-memory-bytes Number
+          :examples $ []
+          :schema $ quote StructDef
+        'RealtimeHostEvent $ %{} 'CodeEntry
+          :doc "|Lifecycle events emitted by wss-serve-realtime-component!"
+          :code $ quote $ defenum RealtimeHostEvent (:listening String String) (:snapshot-saved Number) (:error String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'wss-serve-realtime-component! $ %{} 'CodeEntry
+          :doc "|Start a cancellable WebSocket + HTTP /health host backed by a calcit:realtime@0.1.0 WASI Component"
+          :code $ quote $ defn wss-serve-realtime-component! (config cb)
+            ffi:task $ &call-dylib-edn-fn (get-dylib-path |/dylibs/libcalcit_wss) |wss_serve_realtime config cb
+          :examples $ []
+          :ffi $ {} (:backend :native) (:invoke :async) (:symbol |wss_serve_realtime) (:transport :async-task-v1)
+          :schema $ quote $ Fn RealtimeHostConfig
+            Fn RealtimeHostEvent $ -> Unit
+            -> FfiTask
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns wss.wasi
+          :require $ wss.util :refer $ get-dylib-path

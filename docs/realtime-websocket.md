@@ -82,6 +82,33 @@ this transport retry cannot duplicate an application event.
 内部保留的待写 frame，而不是重新提交原消息，因此不会重复发送应用事件，也不会把
 普通慢读端误判为断线。
 
+## WASI Realtime 状态组件宿主（`wss.realtime` / `wss.wasi`）
+
+通过 `wss.realtime` 与 `wss.wasi`，业务项目只需编写纯 Calcit 状态机并使用 `calcit wasi --world realtime` 生成 `program.wasm`，即可由共享的 `calcit-wss` 原生库直接提供 WebSocket (`/ws`)、HTTP 健康检查 (`/health`)、内存上限隔离与原子快照持久化，无需在业务仓库保留 Rust 宿主代码或 `.wit` 文件。
+
+```cirru.no-check
+wss.wasi/wss-serve-realtime-component!
+  wss.wasi/RealtimeHostConfig
+    :component-path |.calcit/wasi-out/program.wasm
+    :storage-path $ Option :some |data/state.cirru
+    :host |127.0.0.1
+    :port 11015
+    :max-memory-bytes 8388608
+  fn (event)
+    match event
+      (:listening ws-url health-url)
+        println |listening ws-url health-url
+      (:snapshot-saved reel-length)
+        println |saved reel-length
+      (:error msg)
+        eprintln msg
+```
+
+## 限制
+
+- `wss.wasi/wss-serve-realtime-component!` 仅支持加载满足 `calcit:realtime@0.1.0` 的 `calcit wasi --world realtime` 组件。
+- `:host` 仅接受显式 IPv4 或 IPv6 字面量（例如 `127.0.0.1` 或 `::1`），不解析主机名；传 `:port 0` 可让操作系统分配临时可用端口并通过 `(:listening ws-url health-url)` 事件返回实际地址。
+
 ## Realtime protocol boundary
 
 - Send typed operation/message envelopes from the application.
