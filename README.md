@@ -2,6 +2,14 @@
 
 > Rust library for Calcit runtime.
 
+### Calcit 0.60.0 使用者影响（0.3.0）
+
+**0.3.0** 配对正式 Calcit **0.60.0**，新增 `wss.realtime` 与 `wss.wasi` 两个命名空间以统一承载 `calcit wasi --world realtime` 组件契约与 Wasmtime WebSocket + `/health` 宿主：
+
+- `wss.realtime`（纯 Static Core，零原生依赖）提供 `OutboundFrame`、`StepResult`、`EngineError`、`to-u32`、`to-u64` 与 `classify-wire-error`，供业务状态机直接导入并编译为 `calcit:realtime@0.1.0` 组件，业务仓库无需再维护 `.wit` 或编写/编译 Rust 宿主。
+- `wss.wasi` 提供 `RealtimeHostConfig`、`RealtimeHostEvent` 与可取消任务 `wss-serve-realtime-component!`，托管由 `calcit wasi --world realtime` 产出的 `program.wasm`，并在 `dirty` 时以 `.cirru.tmp` + 原子重命名持久化状态快照。
+- 既有的 `wss.core/wss-serve!`、`wss-each!`、`wss-send!`、`wss-metrics` 接口与行为保持不变。
+
 ### Calcit 0.58.2 使用者影响
 
 候选 **0.2.55** 配对正式 Calcit **0.58.2**；已发布的 0.2.54 配对 0.58.1，0.2.53 配对 0.58.0，0.2.52 配对 0.57.0，0.2.51 配对 0.53.0。正式 tag 发布后，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序和 C-safe ABI 保持原合同。

@@ -205,3 +205,145 @@ fi
 server_pid=""
 grep -q '\[Error\].*checked-each-callback-error' "$smoke_log"
 cat "$smoke_log"
+
+# Verify WASI realtime Component hosting (wss.realtime + wss.wasi)
+wasi_snapshot="$smoke_dir/realtime-smoke.cirru"
+wasi_component_dir="$smoke_dir/wasi-out"
+wasi_storage="$smoke_dir/realtime-state.cirru"
+wasi_log="$smoke_dir/wasi-host.log"
+
+cat <<'EOF' >"$wasi_snapshot"
+{} (:package |wss-wasi-smoke)
+  :entries $ {} $ :default
+    {} (:description |) (:init-fn 'wasi-smoke.main/main!) (:mode :native) (:reload-fn 'wasi-smoke.main/reload!) (:target :wasm)
+      :feature-policy $ {}
+      :modules $ [] |calcit-wss/
+      :type-slots $ {}
+  :files $ {} $ 'wasi-smoke.main
+    %{} 'FileEntry
+      :defs $ {}
+        '*last $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *last |empty
+          :examples $ []
+          :schema $ quote $ Ref String
+        'main! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn main! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'reload! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn reload! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'init-state $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defwasm-export init-state (snapshot-edn)
+            do
+              when (not= snapshot-edn |)
+                reset! *last snapshot-edn
+              Result :ok &unit
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result Unit rt/EngineError
+            :features :state
+        'on-connect $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defwasm-export on-connect (sid now-ms)
+            Result :ok $ rt/StepResult
+              , :frames
+                [] $ rt/OutboundFrame :sid sid :payload (str |connected: sid)
+              , :dirty false :reel-length (rt/to-u32 1)
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+        'on-message $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defwasm-export on-message (sid payload op-id now-ms)
+            do
+              reset! *last payload
+              Result :ok $ rt/StepResult
+                , :frames
+                  [] $ rt/OutboundFrame :sid sid :payload (str |echo: payload)
+                , :dirty true :reel-length (rt/to-u32 2)
+          :examples $ []
+          :schema $ quote $ Fn UInt32 String String UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+        'on-disconnect $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defwasm-export on-disconnect (sid now-ms)
+            Result :ok $ rt/StepResult
+              , :frames ([]) :dirty false :reel-length (rt/to-u32 2)
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+        'export-snapshot $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defwasm-export export-snapshot () @*last
+          :examples $ []
+          :schema $ quote $ Fn (-> String) (:features :state)
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns wasi-smoke.main $ :require (wss.realtime :as rt)
+EOF
+
+mkdir -p "$smoke_dir/.calcit/modules"
+ln -s "$(pwd)" "$smoke_dir/.calcit/modules/calcit-wss"
+"$calcit_bin" "$wasi_snapshot" wasi --world realtime --emit-path "$wasi_component_dir/"
+
+"$calcit_bin" calcit.cirru eval --dep ./ -- "ns app.main \$ :require
+  wss.wasi :refer \$ wss-serve-realtime-component! RealtimeHostConfig
+let
+    task-ref \$ ref \$ assert-type (Option :none) \$ Option FfiTask
+    cfg \$ RealtimeHostConfig :component-path \"|$wasi_component_dir/program.wasm\" :storage-path (Option :some \"|$wasi_storage\") :host |127.0.0.1 :port 19003 :max-memory-bytes 8388608
+    task \$ wss-serve-realtime-component! cfg \$ fn (event)
+      match event
+        (:listening ws-url health-url)
+          do
+            println |wasi-listening ws-url health-url
+            , &unit
+        (:snapshot-saved n)
+          do
+            println |wasi-snapshot-saved n
+            let ((t (deref task-ref)))
+              if (t .some?) (.cancel-with! (t .unwrap) :wasi-smoke-complete) &unit
+        (:error msg)
+          raise msg
+  reset! task-ref \$ Option :some task
+  , task" >"$wasi_log" 2>&1 &
+server_pid="$!"
+
+server_ready=""
+for _ in {1..100}; do
+  if grep -q 'wasi-listening' "$wasi_log"; then
+    server_ready=1
+    break
+  fi
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    cat "$wasi_log"
+    echo "WASI realtime host exited before listening" >&2
+    exit 1
+  fi
+  sleep 0.05
+done
+if [[ -z "$server_ready" ]]; then
+  cat "$wasi_log"
+  echo "WASI realtime host did not start listening in time" >&2
+  exit 1
+fi
+
+cargo run --locked --quiet --example wasi_smoke_client -- 19003
+for _ in {1..100}; do
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    break
+  fi
+  sleep 0.05
+done
+if kill -0 "$server_pid" 2>/dev/null; then
+  cat "$wasi_log"
+  echo "WASI realtime host did not exit after cancellation" >&2
+  exit 1
+fi
+wait "$server_pid"
+server_pid=""
+grep -q 'wasi-snapshot-saved 2' "$wasi_log"
+if [[ ! -f "$wasi_storage" ]] || [[ "$(cat "$wasi_storage")" != "ping-wasi" ]]; then
+  echo "Expected persisted WASI snapshot 'ping-wasi', got: $(cat "$wasi_storage" 2>/dev/null || echo missing)" >&2
+  exit 1
+fi
+cat "$wasi_log"

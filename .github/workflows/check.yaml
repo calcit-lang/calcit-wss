@@ -36,7 +36,7 @@ jobs:
           calcit calcit.cirru --check-only
           calcit calcit.cirru --check-only --all-defs
           calcit calcit.cirru --entry demo --check-only
-          calcit calcit.cirru --check-only --ns 'wss.$meta' --ns wss.core --ns wss.test --ns wss.util --format edn
+          calcit calcit.cirru --check-only --ns 'wss.$meta' --ns wss.core --ns wss.realtime --ns wss.wasi --ns wss.test --ns wss.util --format edn
           calcit calcit.cirru analyze weak-types --only coverage --summary-only --format json
           calcit calcit.cirru analyze weak-types --only schema-dynamic,code-dynamic --intent unresolved --summary-only --format json
           calcit calcit.cirru analyze weak-types --only deprecated-call --summary-only --format json
@@ -51,7 +51,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: stable
+          toolchain: 1.100.0
 
       - uses: Swatinem/rust-cache@v2.9.2
 
@@ -69,6 +69,7 @@ jobs:
           grep -q ' calcit_ffi_async_version$' <<<"$exports"
           grep -q ' calcit_ffi_buffer_version$' <<<"$exports"
           grep -q ' wss_serve_calcit_ffi_async_v1$' <<<"$exports"
+          grep -q ' wss_serve_realtime_calcit_ffi_async_v1$' <<<"$exports"
           grep -q ' wss_each_calcit_ffi_async_v1$' <<<"$exports"
           grep -q ' wss_send_calcit_ffi_v1$' <<<"$exports"
           grep -q ' wss_metrics_calcit_ffi_v1$' <<<"$exports"
@@ -81,6 +82,9 @@ jobs:
 
       - name: Verify bind-address rejection without a listener
         run: calcit calcit.cirru test 'wss.core/wss-serve!' --require-match
+
+      - name: Verify WASI realtime boundary helpers
+        run: calcit calcit.cirru test wss.realtime --require-match
 
       - name: Verify WebSocket connect, send, and cancellation
         run: bash scripts/check-wss-ffi.sh
