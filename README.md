@@ -2,9 +2,9 @@
 
 > Rust library for Calcit runtime.
 
-### Calcit 0.60.1 使用者影响
+### Calcit 0.61.0 使用者影响
 
-候选 **0.3.1** 配对正式 Calcit **0.60.1**；已发布的 0.3.0 配对 0.60.0。正式 tag 发布后，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
+候选 **0.3.2** 配对正式 Calcit **0.61.0**；已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。正式 tag 发布后，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
 
 ### Calcit 0.60.0 使用者影响（0.3.0）
 
