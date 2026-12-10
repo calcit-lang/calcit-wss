@@ -163,7 +163,7 @@ Install to `~/.config/calcit/modules/`, compile and provide `*.{dylib,so}` file 
 
 ### Develop
 
-当前分支工具链为正式 Calcit 0.49.0，对应模块版本尚未发布，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
+当前分支配对 Calcit 0.62.0-alpha.4 和已发布的模块版本 0.3.3，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
 监听地址能力已在早期版本提供。连接、发送、背压、
 取消顺序和 `wss-each!` 的受检 Unit 启动结果保持不变，不涉及业务部署。
 
