@@ -4,7 +4,7 @@
 
 ### Calcit 0.62.0-alpha.4 使用者影响
 
-候选模块 0.3.3 配对预发布 Calcit **0.62.0-alpha.4**，对应模块版本尚未发布；已发布的 0.3.2 配对 0.61.0，已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。正式 tag 发布后，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
+已发布的模块 0.3.3 配对预发布 Calcit **0.62.0-alpha.4**；已发布的 0.3.2 配对 0.61.0，已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。使用 0.3.3 时，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
 
 ### Calcit 0.60.0 使用者影响（0.3.0）
 
@@ -163,7 +163,7 @@ Install to `~/.config/calcit/modules/`, compile and provide `*.{dylib,so}` file 
 
 ### Develop
 
-当前分支工具链为正式 Calcit 0.49.0，对应模块版本尚未发布，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
+当前分支配对 Calcit 0.62.0-alpha.4 和已发布的模块版本 0.3.3，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
 监听地址能力已在早期版本提供。连接、发送、背压、
 取消顺序和 `wss-each!` 的受检 Unit 启动结果保持不变，不涉及业务部署。
 
