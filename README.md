@@ -2,9 +2,9 @@
 
 > Rust library for Calcit runtime.
 
-### Calcit 0.64.0 使用者影响
+### Calcit 0.65.0-rc.1 使用者影响
 
-已发布的模块 **0.3.6** 配对正式 Calcit **0.64.0**；已发布的模块 **0.3.5** 配对正式 Calcit **0.63.0**；已发布的模块 **0.3.4** 配对正式 Calcit **0.62.0**，**0.3.3** 配对预发布 Calcit **0.62.0-alpha.4**，已发布的 0.3.2 配对 0.61.0，已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。使用 0.3.5 时，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
+已发布的模块 **0.3.7** 配对 Calcit **0.65.0-rc.1**；已发布的模块 **0.3.6** 配对正式 Calcit **0.64.0**；已发布的模块 **0.3.5** 配对正式 Calcit **0.63.0**；已发布的模块 **0.3.4** 配对正式 Calcit **0.62.0**，**0.3.3** 配对预发布 Calcit **0.62.0-alpha.4**，已发布的 0.3.2 配对 0.61.0，已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。使用 0.3.5 时，消费者同步 CLI 并通过 Caps 构建当前平台的原生库。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
 
 ### Calcit 0.60.0 使用者影响（0.3.0）
 
@@ -67,12 +67,12 @@ process-lifetime send outcomes and disconnect reasons.
 ### 选择监听地址
 
 `wss-serve!` 保留原来的两个参数：`Map<Tag,Number>` 选项与 `WssEvent -> Unit`
-回调；可在后面增加一个 String IP 地址，不需要扩大 options 的类型：
+回调；可在后面增加一个可选的 `Option<String>` IP 地址（省略时默认为 `None`），不需要扩大 options 的类型：
 
 ```cirru.no-check
 wss.core/wss-serve!
   {} $ :port 9000
-  , on-message! |127.0.0.1
+  , on-message! $ Some |127.0.0.1
 ```
 
 显式 `127.0.0.1` 只监听本机 IPv4；IPv6 可使用 `|::1`，由操作系统决定是否可用。
@@ -163,7 +163,7 @@ Install to `~/.config/calcit/modules/`, compile and provide `*.{dylib,so}` file 
 
 ### Develop
 
-当前分支配对 Calcit 0.64.0 和模块版本 0.3.6，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
+当前分支配对 Calcit 0.65.0-rc.1 和模块版本 0.3.7，使用 Caps 0.1.2、stable Rust 和已提交的 Cargo.lock。
 监听地址能力已在早期版本提供。连接、发送、背压、
 取消顺序和 `wss-each!` 的受检 Unit 启动结果保持不变，不涉及业务部署。
 

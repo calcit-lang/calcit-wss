@@ -82,7 +82,7 @@ let
               println |checked-each-start-before-callback
               , &unit
           _ &unit
-      , |127.0.0.1
+      , (Some |127.0.0.1)
   reset! task-ref $ Option :some task
   , task' >"$smoke_log" 2>&1 &
 server_pid="$!"
@@ -158,7 +158,7 @@ let
               .cancel-with! ((deref task-ref) .unwrap) :callback-error-smoke
               raise |checked-each-callback-error
           _ &unit
-      , |127.0.0.1
+      , (Some |127.0.0.1)
   reset! task-ref $ Option :some task
   , task' >"$smoke_log" 2>&1 &
 server_pid="$!"
