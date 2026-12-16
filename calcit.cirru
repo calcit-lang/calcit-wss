@@ -63,13 +63,10 @@
             %{} 'TestEntry (:name |checked-unit-preserves-value)
               :code $ quote $ assert= &unit (decode-map-as &unit 'Unit)
               :tags $ #{} :ffi :native
-            %{} 'TestEntry (:name |checked-unit-rejects-nil)
-              :code $ quote $ assert= true
-                try
-                  do (decode-map-as nil 'Unit) false
-                  fn (message)
-                    hint-fn $ Fn String $ -> Bool
-                    .includes? message "|decode-map-as failed at $: expected &unit, got nil"
+            %{} 'TestEntry
+              :expect-trap "|decode-map-as failed at $: expected &unit, got enum"
+              :name |checked-unit-rejects-nil
+              :code $ quote $ decode-map-as None 'Unit
               :tags $ #{} :ffi :native
             %{} 'TestEntry (:name |checked-unit-rejects-number)
               :code $ quote $ assert= true
