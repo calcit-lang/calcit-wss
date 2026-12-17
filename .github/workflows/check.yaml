@@ -46,7 +46,7 @@ jobs:
           calcit calcit.cirru ffi export --format json --ns wss.core > .calcit/wss-ffi.json
           jq -e '.data.interface.definitions[] | select(.id == "wss.core/wss-each!") |
             .lowering.invoke == "async" and .lowering.transport == "async-task-v1" and
-            .status == "unsupported" and (.diagnostic_codes | index("E_FFI_IR_UNSUPPORTED_TYPE") != null) and
+            .status == "unsupported" and (.diagnostic_codes | index("E_FFI_IR_DECLARATION") != null) and
             .signature == null' .calcit/wss-ffi.json
 
       - uses: dtolnay/rust-toolchain@v1
