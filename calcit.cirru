@@ -57,7 +57,7 @@
             %{} 'TestEntry (:name |empty-client-unit)
               :code $ quote $ assert= &unit
                 wss-each! $ fn (client-id)
-                  hint-fn $ Fn Number $ -> Unit
+                  fn-type $ Fn Number $ -> Unit
                   raise |unexpected-client-in-empty-snapshot
               :tags $ #{} :ffi :native
             %{} 'TestEntry (:name |checked-unit-preserves-value)
@@ -73,7 +73,7 @@
                 try
                   do (decode-map-as 1 'Unit) false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     .includes? message "|decode-map-as failed at $: expected &unit, got number"
               :tags $ #{} :ffi :native
             %{} 'TestEntry (:name |checked-unit-rejects-string)
@@ -81,7 +81,7 @@
                 try
                   do (decode-map-as |wrong 'Unit) false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     .includes? message "|decode-map-as failed at $: expected &unit"
               :tags $ #{} :ffi :native
         'wss-metrics $ %{} 'CodeEntry
