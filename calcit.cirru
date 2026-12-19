@@ -45,9 +45,8 @@
         'wss-each! $ %{} 'CodeEntry
           :doc "|遍历调用时已连接客户端的稳定快照。callback: Number -> Unit。实际 host 启动结果经运行时检查为 Unit 后返回；Unit 表示 one-shot 排队已启动，不表示回调已执行完成。回调随后通过 async-task-v1 host 队列执行，每个快照 id 一次；本迭代不提供取消句柄。"
           :code $ quote $ defn wss-each! (cb)
-            decode-map-as
-              &call-dylib-edn-fn (get-dylib-path |/dylibs/libcalcit_wss) |wss_each cb
-              , 'Unit
+            &call-dylib-edn-fn (get-dylib-path |/dylibs/libcalcit_wss) |wss_each cb
+            , &unit
           :examples $ []
           :ffi $ {} (:backend :native) (:invoke :async) (:symbol |wss_each) (:transport :async-task-v1)
           :schema $ quote $ Fn
