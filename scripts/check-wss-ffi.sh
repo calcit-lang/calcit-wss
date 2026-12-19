@@ -19,11 +19,11 @@ trap cleanup EXIT
 for callback_type in String Number; do
   if [[ "$callback_type" == String ]]; then
     callback='fn (id)
-  hint-fn $ Fn String (-> Unit)
+  fn-type $ Fn String (-> Unit)
   , &unit'
   else
     callback='fn (id)
-  hint-fn $ Fn Number (-> Number)
+  fn-type $ Fn Number (-> Number)
   , 1'
   fi
   if "$calcit_bin" calcit.cirru eval --dep ./ -- "ns app.main \$ :require
