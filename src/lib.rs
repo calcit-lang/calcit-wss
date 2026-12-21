@@ -28,6 +28,8 @@ const OUTBOUND_QUEUE_BYTES: usize = 1024 * 1024;
 const OUTBOUND_MESSAGE_BYTES: usize = 256 * 1024;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_RETRY_DELAY: Duration = Duration::from_millis(5);
+const CLOSE_FLUSH_TIMEOUT: Duration = Duration::from_millis(500);
+const CLOSE_FLUSH_RETRY_DELAY: Duration = Duration::from_millis(5);
 
 static CLIENTS: LazyLock<RwLock<HashMap<u64, ClientHandle>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
@@ -344,6 +346,22 @@ pub(crate) fn websocket_error_is_retryable(error: &WebSocketError) -> bool {
   matches!(error, WebSocketError::Io(io_error) if matches!(io_error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted))
 }
 
+pub(crate) fn flush_close_handshake(socket: &mut WebSocket<TcpStream>, control: &ServerControl) {
+  let deadline = Instant::now() + CLOSE_FLUSH_TIMEOUT;
+  loop {
+    match socket.write_pending() {
+      Ok(()) | Err(WebSocketError::ConnectionClosed | WebSocketError::AlreadyClosed) => break,
+      Err(error) if websocket_error_is_retryable(&error) => {
+        if control.cancelled.load(Ordering::Acquire) || Instant::now() >= deadline {
+          break;
+        }
+        std::thread::sleep(CLOSE_FLUSH_RETRY_DELAY);
+      }
+      Err(_) => break,
+    }
+  }
+}
+
 pub(crate) fn complete_websocket_handshake(stream: TcpStream, control: &ServerControl) -> Result<WebSocket<TcpStream>, String> {
   stream
     .set_nonblocking(true)
@@ -477,6 +495,7 @@ fn run_safe_client(stream: TcpStream, client_id: u64, events: Sender<SafeEvent>,
             )
           })?,
         Ok(SafeMessage::Close(_)) => {
+          flush_close_handshake(&mut socket, control.as_ref());
           return Ok(if control.cancelled.load(Ordering::Acquire) {
             DisconnectReason::ServerCancelled
           } else {
@@ -1348,5 +1367,97 @@ mod tests {
       event_rx.recv_timeout(Duration::from_secs(1)),
       Ok(SafeEvent::Disconnect(9_001, DisconnectReason::ServerCancelled))
     ));
+  }
+
+  #[test]
+  fn peer_normal_close_completes_clean_close_handshake() {
+    let _guard = TEST_LOCK.lock().expect("test lock");
+    RECORDED_EVENTS.lock().expect("recorded events lock").clear();
+    CLIENTS.write().expect("clients lock").clear();
+    let probe = TcpListener::bind("127.0.0.1:0").expect("reserve test port");
+    let port = probe.local_addr().expect("test address").port();
+    drop(probe);
+
+    let peer_closed_before = WSS_METRICS.peer_closed.load(Ordering::Relaxed);
+    let read_failed_before = WSS_METRICS.read_failed.load(Ordering::Relaxed);
+    let write_failed_before = WSS_METRICS.write_failed.load(Ordering::Relaxed);
+    let control = Arc::new(ServerControl {
+      cancelled: AtomicBool::new(false),
+    });
+    let server_control = Arc::clone(&control);
+    let address = parse_server_address(&[
+      Edn::map_from_iter([(Edn::tag("port"), Edn::Number(port as f64))]),
+      Edn::str("127.0.0.1"),
+    ])
+    .expect("parse loopback server address");
+    let server = spawn(move || run_safe_server(address, test_host(), test_task(), server_control));
+
+    let url = format!("ws://127.0.0.1:{port}");
+    let connect = || {
+      let deadline = Instant::now() + Duration::from_secs(2);
+      loop {
+        match tungstenite::connect(url.as_str()) {
+          Ok((mut socket, _)) => {
+            if let tungstenite::stream::MaybeTlsStream::Plain(stream) = socket.get_mut() {
+              stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set client read timeout");
+            }
+            return socket;
+          }
+          Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+          Err(error) => panic!("failed to connect test WebSocket: {error}"),
+        }
+      }
+    };
+
+    // Case 1: explicit normal close (1000, "test complete")
+    let mut socket1 = connect();
+    wait_until(Duration::from_secs(2), || CLIENTS.read().is_ok_and(|clients| clients.len() == 1));
+    socket1
+      .close(Some(tungstenite::protocol::CloseFrame {
+        code: tungstenite::protocol::frame::coding::CloseCode::Normal,
+        reason: std::borrow::Cow::Borrowed("test complete"),
+      }))
+      .expect("send close frame with code 1000");
+    match socket1.read_message() {
+      Ok(SafeMessage::Close(Some(frame))) => {
+        assert_eq!(frame.code, tungstenite::protocol::frame::coding::CloseCode::Normal);
+        assert_eq!(frame.reason, "test complete");
+      }
+      other => panic!("expected server close reply with 1000/'test complete', got {other:?}"),
+    }
+    assert!(
+      matches!(
+        socket1.read_message(),
+        Err(WebSocketError::ConnectionClosed | WebSocketError::AlreadyClosed)
+      ),
+      "expected clean ConnectionClosed after close handshake"
+    );
+    wait_until(Duration::from_secs(2), || CLIENTS.read().is_ok_and(|clients| clients.is_empty()));
+
+    // Case 2: default close without code/reason; server stays alive after first disconnect
+    let mut socket2 = connect();
+    wait_until(Duration::from_secs(2), || CLIENTS.read().is_ok_and(|clients| clients.len() == 1));
+    socket2.close(None).expect("send default close frame");
+    match socket2.read_message() {
+      Ok(SafeMessage::Close(None)) => {}
+      other => panic!("expected server empty close reply, got {other:?}"),
+    }
+    assert!(
+      matches!(
+        socket2.read_message(),
+        Err(WebSocketError::ConnectionClosed | WebSocketError::AlreadyClosed)
+      ),
+      "expected clean ConnectionClosed after default close handshake"
+    );
+    wait_until(Duration::from_secs(2), || CLIENTS.read().is_ok_and(|clients| clients.is_empty()));
+
+    control.cancelled.store(true, Ordering::Release);
+    server.join().expect("server worker join").expect("server shutdown");
+
+    assert_eq!(WSS_METRICS.peer_closed.load(Ordering::Relaxed), peer_closed_before + 2);
+    assert_eq!(WSS_METRICS.read_failed.load(Ordering::Relaxed), read_failed_before);
+    assert_eq!(WSS_METRICS.write_failed.load(Ordering::Relaxed), write_failed_before);
   }
 }
