@@ -17,8 +17,8 @@ use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::ffi::*;
 use crate::{
-  ServerControl, cancel_wss_server, complete_websocket_handshake, register_server_control, remove_server_control,
-  websocket_error_is_retryable,
+  ServerControl, cancel_wss_server, complete_websocket_handshake, flush_close_handshake, register_server_control,
+  remove_server_control, websocket_error_is_retryable,
 };
 
 wasmtime::component::bindgen!({
@@ -436,7 +436,10 @@ fn handle_connection(
         made_progress = true;
         let _ = socket.write_message(SafeMessage::Pong(data));
       }
-      Ok(SafeMessage::Close(_)) => break,
+      Ok(SafeMessage::Close(_)) => {
+        flush_close_handshake(&mut socket, control.as_ref());
+        break;
+      }
       Ok(_) => {}
       Err(error) if websocket_error_is_retryable(&error) => {}
       Err(_) => break,
@@ -459,6 +462,7 @@ fn handle_connection(
     shared.dispatch_frames(disconnect_frames);
   }
   let _ = socket.close(None);
+  flush_close_handshake(&mut socket, control.as_ref());
   Ok(())
 }
 

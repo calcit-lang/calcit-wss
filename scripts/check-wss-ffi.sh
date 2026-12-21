@@ -143,6 +143,101 @@ fi
 
 cat "$smoke_log"
 
+if command -v node >/dev/null 2>&1 && node -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)'; then
+  close_log="$smoke_dir/calcit-wss-clean-close.log"
+  "$calcit_bin" calcit.cirru eval --dep ./ -- 'ns app.main $ :require
+  wss.core :refer $ wss-serve! wss-send!
+let
+    task-ref $ ref $ assert-type (Option :none) $ Option FfiTask
+    disconnects $ ref 0
+    task $ wss-serve!
+      {} (:port 19004)
+      fn (event)
+        match event
+          (:connect client-id)
+            do
+              wss-send! client-id |hello
+              , &unit
+          (:disconnect client-id)
+            let ((n (+ 1 (deref disconnects))))
+              reset! disconnects n
+              if (>= n 2)
+                let ((t (deref task-ref)))
+                  if (t .some?) (.cancel-with! (t .unwrap) :clean-close-smoke-done) &unit
+                , &unit
+          _ &unit
+      , (Some |127.0.0.1)
+  reset! task-ref $ Option :some task
+  , task' >"$close_log" 2>&1 &
+  server_pid="$!"
+
+  server_ready=""
+  for _ in {1..100}; do
+    if grep -q 'WebSocket server started at port 19004 (127.0.0.1)' "$close_log"; then
+      server_ready=1
+      break
+    fi
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      cat "$close_log"
+      echo "Clean-close smoke server exited before listening" >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+  if [[ -z "$server_ready" ]]; then
+    cat "$close_log"
+    echo "Clean-close smoke server did not start listening in time" >&2
+    exit 1
+  fi
+
+  node -e '
+    async function runCase(label, closeArgs) {
+      return new Promise((resolve, reject) => {
+        const ws = new WebSocket("ws://127.0.0.1:19004");
+        const timer = setTimeout(() => reject(new Error(`${label}: close timed out`)), 5000);
+        let errors = 0;
+        ws.onmessage = () => ws.close(...closeArgs);
+        ws.onerror = () => { errors += 1; };
+        ws.onclose = (e) => {
+          clearTimeout(timer);
+          resolve({ code: e.code, reason: e.reason, wasClean: e.wasClean, errors });
+        };
+      });
+    }
+    (async () => {
+      const explicit = await runCase("explicit-1000", [1000, "test complete"]);
+      if (explicit.code !== 1000 || explicit.reason !== "test complete" || !explicit.wasClean || explicit.errors !== 0) {
+        console.error("Unexpected explicit close result:", explicit);
+        process.exit(1);
+      }
+      const fallback = await runCase("default-close", []);
+      if (!fallback.wasClean || fallback.errors !== 0) {
+        console.error("Unexpected default close result:", fallback);
+        process.exit(1);
+      }
+      console.log("Verified clean WebSocket close handshake:", { explicit, fallback });
+    })().catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  '
+
+  for _ in {1..100}; do
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.05
+  done
+  if kill -0 "$server_pid" 2>/dev/null; then
+    cat "$close_log"
+    echo "Clean-close smoke server did not exit after cancellation" >&2
+    exit 1
+  fi
+  wait "$server_pid"
+  server_pid=""
+  cat "$close_log"
+fi
+
 smoke_log="$smoke_dir/calcit-wss-callback-error.log"
 "$calcit_bin" calcit.cirru eval --dep ./ -- 'ns app.main $ :require
   wss.core :refer $ wss-serve! wss-each!
