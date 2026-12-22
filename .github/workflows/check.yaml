@@ -20,16 +20,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: calcit-lang/setup-calcit@v1.5.2
+      - uses: calcit-lang/setup-calcit@v1.5.3
         with:
           tools: calcit,caps
           deps-file: deps.cirru
-          caps-version: 0.1.2
+          caps-version: "0.2.0"
 
       - name: Validate Calcit snapshot and types
         run: |
           set -euo pipefail
-          caps --strict --ci
+          caps --strict --ci --locked
           caps verify --toolchain
           calcit calcit.cirru edit format
           git diff --exit-code -- calcit.cirru
