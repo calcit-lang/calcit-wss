@@ -67,21 +67,13 @@
               :name |checked-unit-rejects-nil
               :code $ quote $ decode-map-as None 'Unit
               :tags $ #{} :ffi :native
-            %{} 'TestEntry (:name |checked-unit-rejects-number)
-              :code $ quote $ assert= true
-                try
-                  do (decode-map-as 1 'Unit) false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    .includes? message "|decode-map-as failed at $: expected &unit, got number"
+            %{} 'TestEntry
+              :expect-trap "|decode-map-as failed at $: expected &unit, got number"
+              :name |checked-unit-rejects-number
+              :code $ quote $ decode-map-as 1 'Unit
               :tags $ #{} :ffi :native
-            %{} 'TestEntry (:name |checked-unit-rejects-string)
-              :code $ quote $ assert= true
-                try
-                  do (decode-map-as |wrong 'Unit) false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    .includes? message "|decode-map-as failed at $: expected &unit"
+            %{} 'TestEntry (:expect-trap "|decode-map-as failed at $: expected &unit") (:name |checked-unit-rejects-string)
+              :code $ quote $ decode-map-as |wrong 'Unit
               :tags $ #{} :ffi :native
         'wss-metrics $ %{} 'CodeEntry
           :doc "|Return a typed process-lifetime metrics snapshot with live per-client queue depth, bytes, oldest age, send outcomes, and disconnect reasons."
@@ -120,20 +112,21 @@
             Fn WssEvent $ -> Unit
             Option String
             -> FfiTask
-          :tests $ [] $ %{} 'TestEntry (:name |rejects-non-ip-bind-address-before-listening)
-            :code $ quote $ let
-                rejects? $ fn (address)
-                  try
-                    do
-                      wss-serve! ({})
-                        fn (event) &unit
-                        Some address
-                      , false
-                    fn (message)
-                      and (.includes? message |wss_serve_calcit_ffi_async_v1) (ends-with? message "|failed to start with status 8")
-              assert= true $ rejects? |localhost
-              assert= true $ rejects? |127.0.0.1:9001
-            :tags $ #{} :bind-address :native
+          :tests $ []
+            %{} 'TestEntry (:expect-trap "|failed to start with status 8") (:name |rejects-non-ip-bind-address-before-listening)
+              :code $ quote $ wss-serve! ({})
+                fn (event)
+                  fn-type $ Fn WssEvent $ -> Unit
+                  , &unit
+                Some |localhost
+              :tags $ #{} :bind-address :native
+            %{} 'TestEntry (:expect-trap "|failed to start with status 8") (:name |rejects-host-port-bind-address-before-listening)
+              :code $ quote $ wss-serve! ({})
+                fn (event)
+                  fn-type $ Fn WssEvent $ -> Unit
+                  , &unit
+                Some |127.0.0.1:9001
+              :tags $ #{} :bind-address :native
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns wss.core
           :require
