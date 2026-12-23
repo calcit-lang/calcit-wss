@@ -20,11 +20,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: calcit-lang/setup-calcit@v1.5.3
+      - uses: calcit-lang/setup-calcit@v1.5.4
         with:
           tools: calcit,caps
           deps-file: deps.cirru
-          caps-version: "0.2.0"
+          caps-version: "0.2.1"
 
       - name: Validate Calcit snapshot and types
         run: |
