@@ -6,7 +6,7 @@ pub use wasi_host::wss_serve_realtime_calcit_ffi_async_v1;
 calcit_native_ffi::export_buffer_abi_v1!();
 calcit_native_ffi::export_async_abi_v1!();
 
-use cirru_edn::{Edn, EdnStructView};
+use cirru_edn::Edn;
 use ffi::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::ErrorKind;
@@ -105,12 +105,12 @@ impl ClientMetrics {
       .enqueued_at
       .front()
       .map_or(0, |started| started.elapsed().as_millis().min(u64::MAX as u128) as u64);
-    let mut value = EdnStructView::new("WssClientMetrics");
-    value.insert("client-id", Edn::Number(client_id as f64));
-    value.insert("queue-depth", Edn::Number(queue.queued_messages as f64));
-    value.insert("queue-bytes", Edn::Number(queue.queued_bytes as f64));
-    value.insert("oldest-age-ms", Edn::Number(oldest_age_ms as f64));
-    value.into()
+    Edn::map_from_iter([
+      (Edn::tag("client-id"), Edn::Number(client_id as f64)),
+      (Edn::tag("queue-depth"), Edn::Number(queue.queued_messages as f64)),
+      (Edn::tag("queue-bytes"), Edn::Number(queue.queued_bytes as f64)),
+      (Edn::tag("oldest-age-ms"), Edn::Number(oldest_age_ms as f64)),
+    ])
   }
 }
 
@@ -186,31 +186,48 @@ impl WssMetrics {
         .map(|(client_id, client)| client.metrics.snapshot(*client_id))
         .collect(),
     ));
-    let mut send_outcomes = EdnStructView::new("WssSendMetrics");
-    send_outcomes.insert("accepted", Edn::Number(self.accepted.load(Ordering::Relaxed) as f64));
-    send_outcomes.insert("backpressured", Edn::Number(self.backpressured.load(Ordering::Relaxed) as f64));
-    send_outcomes.insert("too-large", Edn::Number(self.too_large.load(Ordering::Relaxed) as f64));
-    send_outcomes.insert("closed", Edn::Number(self.closed.load(Ordering::Relaxed) as f64));
+    let send_outcomes = Edn::map_from_iter([
+      (Edn::tag("accepted"), Edn::Number(self.accepted.load(Ordering::Relaxed) as f64)),
+      (
+        Edn::tag("backpressured"),
+        Edn::Number(self.backpressured.load(Ordering::Relaxed) as f64),
+      ),
+      (Edn::tag("too-large"), Edn::Number(self.too_large.load(Ordering::Relaxed) as f64)),
+      (Edn::tag("closed"), Edn::Number(self.closed.load(Ordering::Relaxed) as f64)),
+    ]);
 
-    let mut disconnect_reasons = EdnStructView::new("WssDisconnectMetrics");
-    disconnect_reasons.insert("peer-closed", Edn::Number(self.peer_closed.load(Ordering::Relaxed) as f64));
-    disconnect_reasons.insert(
-      "server-cancelled",
-      Edn::Number(self.server_cancelled.load(Ordering::Relaxed) as f64),
-    );
-    disconnect_reasons.insert("local-close", Edn::Number(self.local_close.load(Ordering::Relaxed) as f64));
-    disconnect_reasons.insert(
-      "command-channel-closed",
-      Edn::Number(self.command_channel_closed.load(Ordering::Relaxed) as f64),
-    );
-    disconnect_reasons.insert("read-failed", Edn::Number(self.read_failed.load(Ordering::Relaxed) as f64));
-    disconnect_reasons.insert("write-failed", Edn::Number(self.write_failed.load(Ordering::Relaxed) as f64));
+    let disconnect_reasons = Edn::map_from_iter([
+      (
+        Edn::tag("peer-closed"),
+        Edn::Number(self.peer_closed.load(Ordering::Relaxed) as f64),
+      ),
+      (
+        Edn::tag("server-cancelled"),
+        Edn::Number(self.server_cancelled.load(Ordering::Relaxed) as f64),
+      ),
+      (
+        Edn::tag("local-close"),
+        Edn::Number(self.local_close.load(Ordering::Relaxed) as f64),
+      ),
+      (
+        Edn::tag("command-channel-closed"),
+        Edn::Number(self.command_channel_closed.load(Ordering::Relaxed) as f64),
+      ),
+      (
+        Edn::tag("read-failed"),
+        Edn::Number(self.read_failed.load(Ordering::Relaxed) as f64),
+      ),
+      (
+        Edn::tag("write-failed"),
+        Edn::Number(self.write_failed.load(Ordering::Relaxed) as f64),
+      ),
+    ]);
 
-    let mut value = EdnStructView::new("WssMetrics");
-    value.insert("clients", clients);
-    value.insert("send-outcomes", send_outcomes.into());
-    value.insert("disconnect-reasons", disconnect_reasons.into());
-    Ok(value.into())
+    Ok(Edn::map_from_iter([
+      (Edn::tag("clients"), clients),
+      (Edn::tag("send-outcomes"), send_outcomes),
+      (Edn::tag("disconnect-reasons"), disconnect_reasons),
+    ]))
   }
 }
 
@@ -1103,26 +1120,49 @@ mod tests {
   }
 
   #[test]
-  fn metrics_snapshot_reports_oldest_age_and_named_structs() {
+  fn metrics_snapshot_reports_oldest_age_and_tag_keyed_maps() {
     let metrics = ClientMetrics::default();
     assert!(metrics.try_reserve(7));
     std::thread::sleep(Duration::from_millis(2));
-    let Edn::Struct(client_snapshot) = metrics.snapshot(42) else {
-      panic!("client metrics must be a named struct");
+    let Edn::Map(client_snapshot) = metrics.snapshot(42) else {
+      panic!("client metrics must be a tag-keyed map");
     };
-    assert_eq!(client_snapshot.name.as_ref(), "WssClientMetrics");
-    assert_eq!(client_snapshot["client-id"], Edn::Number(42.0));
-    assert_eq!(client_snapshot["queue-depth"], Edn::Number(1.0));
-    assert_eq!(client_snapshot["queue-bytes"], Edn::Number(7.0));
-    assert!(matches!(client_snapshot["oldest-age-ms"], Edn::Number(age) if age >= 1.0));
+    assert_eq!(client_snapshot.0.len(), 4);
+    assert_eq!(client_snapshot.tag_get("client-id"), Some(&Edn::Number(42.0)));
+    assert_eq!(client_snapshot.tag_get("queue-depth"), Some(&Edn::Number(1.0)));
+    assert_eq!(client_snapshot.tag_get("queue-bytes"), Some(&Edn::Number(7.0)));
+    assert!(matches!(
+      client_snapshot.tag_get("oldest-age-ms"),
+      Some(Edn::Number(age)) if *age >= 1.0
+    ));
     metrics.release_newest(7);
 
-    let Edn::Struct(snapshot) = wss_metrics(vec![]).expect("metrics snapshot") else {
-      panic!("WSS metrics must be a named struct");
+    let Edn::Map(snapshot) = wss_metrics(vec![]).expect("metrics snapshot") else {
+      panic!("WSS metrics must be a tag-keyed map");
     };
-    assert_eq!(snapshot.name.as_ref(), "WssMetrics");
-    assert!(matches!(snapshot["send-outcomes"], Edn::Struct(ref value) if value.name.as_ref() == "WssSendMetrics"));
-    assert!(matches!(snapshot["disconnect-reasons"], Edn::Struct(ref value) if value.name.as_ref() == "WssDisconnectMetrics"));
+    assert_eq!(snapshot.0.len(), 3);
+    assert!(matches!(snapshot.tag_get("clients"), Some(Edn::List(_))));
+    let Some(Edn::Map(send_outcomes)) = snapshot.tag_get("send-outcomes") else {
+      panic!("send-outcomes must be a tag-keyed map");
+    };
+    assert_eq!(send_outcomes.0.len(), 4);
+    for key in ["accepted", "backpressured", "too-large", "closed"] {
+      assert!(matches!(send_outcomes.tag_get(key), Some(Edn::Number(_))), "missing {key}");
+    }
+    let Some(Edn::Map(disconnect_reasons)) = snapshot.tag_get("disconnect-reasons") else {
+      panic!("disconnect-reasons must be a tag-keyed map");
+    };
+    assert_eq!(disconnect_reasons.0.len(), 6);
+    for key in [
+      "peer-closed",
+      "server-cancelled",
+      "local-close",
+      "command-channel-closed",
+      "read-failed",
+      "write-failed",
+    ] {
+      assert!(matches!(disconnect_reasons.tag_get(key), Some(Edn::Number(_))), "missing {key}");
+    }
     assert!(wss_metrics(vec![Edn::Nil]).is_err());
   }
 
