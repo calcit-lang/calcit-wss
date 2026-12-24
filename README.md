@@ -2,7 +2,7 @@
 
 > Rust library for Calcit runtime.
 
-在 [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-wss) 中在线浏览 `calcit.cirru` 源码。
+在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-wss" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
 ### Calcit 0.78.0 使用者影响
 
