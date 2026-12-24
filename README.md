@@ -66,6 +66,21 @@ of currently connected client ids. `wss-metrics` returns a typed `WssMetrics`
 snapshot containing live per-client queue depth/bytes/oldest age plus cumulative
 process-lifetime send outcomes and disconnect reasons.
 
+### 共享 Wire Op 编解码（`wss.wire`）
+
+`wss.wire` 是零原生依赖的纯 Static Core 命名空间，在 native 与 JS 后端行为一致，用于统一 WebSocket 操作帧的线缆规范化与编码：
+
+- `wss.wire/normalize-wire-op-text`（`Fn String -> (Result String String)`）：裁剪首尾空白，将 `[] ...`、`:: ...` 与 `%:: '<EnumName> ...`（含可选历史尾随 `&unit`）规范化为 `edn:parse` 可直接解析的标准 Cirru EDN 列表文本 `[] ...`；对空文本、缺少操作体或非操作帧返回 `Result :err String`。
+- `wss.wire/format-wire-op-frame`（`Fn Tag (List EdnValue) -> String`）：将操作 Tag 与 `List EdnValue` 负载格式化为标准 Cirru EDN 列表帧（`[] :op ...`），避免在 WebSocket 线缆上泄漏名义枚举的 `%::` 头。
+
+```cirru.no-check
+wss.wire/format-wire-op-frame :message/send ([] (EdnValue :string |hello))
+; => "[] :message/send |hello"
+
+wss.wire/normalize-wire-op-text "|%:: 'RemoteOp :user/log-out &unit"
+; => Result :ok "[] :user/log-out"
+```
+
 ### 选择监听地址
 
 `wss-serve!` 保留原来的两个参数：`Map<Tag,Number>` 选项与 `WssEvent -> Unit`

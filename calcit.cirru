@@ -248,3 +248,157 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns wss.wasi $ :require
           wss.util :refer $ get-dylib-path
+    'wss.wire $ %{} 'FileEntry
+      :defs $ {}
+        'format-wire-op-frame $ %{} 'CodeEntry
+          :doc "|Format a canonical Cirru EDN list wire frame ([] :op ...) from an operation tag and EdnValue payload list, avoiding nominal %:: enum headers on the wire."
+          :code $ quote $ defn format-wire-op-frame (op payloads)
+            edn:format $ EdnValue :list $ prepend payloads
+              EdnValue :tag $ .to-string op
+          :schema $ quote $ Fn Tag (List EdnValue) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |round-trip-frames)
+            :code $ quote $ do
+              let
+                  empty-payloads $ assert-type ([]) (List EdnValue)
+                  zero-frame $ format-wire-op-frame :user/log-out empty-payloads
+                  msg-frame $ format-wire-op-frame :message/send $ [] (EdnValue :string |hello)
+                  login-frame $ format-wire-op-frame :user/log-in $ [] (EdnValue :string |alice) (EdnValue :string |secret)
+                  map-payload $ EdnValue :map $ {}
+                      EdnValue :tag |id
+                      EdnValue :string |m1
+                  map-frame $ format-wire-op-frame :session/remove-message $ [] map-payload
+                assert= zero-frame "|[] :user/log-out"
+                assert= (starts-with? zero-frame "|%:: ") false
+                assert= (normalize-wire-op-text zero-frame) (Result :ok zero-frame)
+                assert= (edn:parse zero-frame)
+                  Result :ok $ EdnValue :list $ [] (EdnValue :tag |user/log-out)
+                assert= msg-frame "|[] :message/send |hello"
+                assert= (normalize-wire-op-text msg-frame) (Result :ok msg-frame)
+                assert= (edn:parse msg-frame)
+                  Result :ok $ EdnValue :list $ [] (EdnValue :tag |message/send) (EdnValue :string |hello)
+                assert= (normalize-wire-op-text login-frame) (Result :ok login-frame)
+                assert= (edn:parse login-frame)
+                  Result :ok $ EdnValue :list $ [] (EdnValue :tag |user/log-in) (EdnValue :string |alice) (EdnValue :string |secret)
+                assert= (normalize-wire-op-text map-frame) (Result :ok map-frame)
+                assert= (edn:parse map-frame)
+                  Result :ok $ EdnValue :list $ [] (EdnValue :tag |session/remove-message) map-payload
+        'normalize-wire-op-text $ %{} 'CodeEntry
+          :doc "|Normalize raw WebSocket wire operation text into canonical Cirru EDN list text ([] :op ...). Trims surrounding whitespace, converts :: and %:: enum headers into [] list form, strips optional legacy trailing &unit, and returns Result :err for empty or malformed frames."
+          :code $ quote $ defn normalize-wire-op-text (raw)
+            let
+                trimmed $ trim raw
+                strip-trailing-unit $ fn (body)
+                  fn-type $ Fn String $ -> String
+                  let
+                      cleaned $ trim body
+                      nl-unit $ str &newline |&unit
+                    cond
+                        .ends-with? cleaned "| &unit"
+                        trim $ .slice cleaned 0 $ Some
+                          &- (.len cleaned) 6
+                      (.ends-with? cleaned nl-unit)
+                        trim $ .slice cleaned 0 $ Some
+                          &- (.len cleaned) 6
+                      true cleaned
+                finalize $ fn (body err-msg)
+                  fn-type $ Fn String String $ -> (Result String String)
+                  let
+                      cleaned $ strip-trailing-unit body
+                    if
+                      or (empty? cleaned) (= cleaned |&unit)
+                      Result :err err-msg
+                      Result :ok $ str "|[] " cleaned
+              cond
+                  starts-with? trimmed "|%:: "
+                  let
+                      after $ trim $ .slice trimmed 4
+                      space-idx $ .unwrap-or (.find-index after "| ") -1
+                      newline-idx $ .unwrap-or (.find-index after &newline) -1
+                      split-idx $ cond
+                          and (> space-idx 0) (> newline-idx 0)
+                          if (< space-idx newline-idx) space-idx newline-idx
+                        (> space-idx 0) space-idx
+                        (> newline-idx 0) newline-idx
+                        true -1
+                    if (> split-idx 0)
+                      finalize
+                        .slice after $ &+ split-idx 1
+                        , "|Expected wire operation after %:: enum header"
+                      Result :err "|Expected wire operation after %:: enum header"
+                (starts-with? trimmed "|:: ")
+                  finalize (.slice trimmed 3) "|Expected wire operation after ::"
+                (starts-with? trimmed "|[] ")
+                  finalize (.slice trimmed 3) "|Expected wire operation inside []"
+                true $ Result :err "|Expected wire operation list or enum frame"
+          :schema $ quote $ Fn String
+            -> $ Result String String
+          :tests $ []
+            %{} 'TestEntry (:name |list-frames)
+              :code $ quote $ do
+                assert= (normalize-wire-op-text "|[] :ping") (Result :ok "|[] :ping")
+                assert= (normalize-wire-op-text "|  \n [] :message/send |hello  \n") (Result :ok "|[] :message/send |hello")
+                let
+                    multiline $ str "|[] :router/change" &newline "|  {} (:name :home)"
+                    res $ normalize-wire-op-text multiline
+                  assert= res $ Result :ok multiline
+                  match res
+                    (:ok text)
+                      match (edn:parse text)
+                        (:ok parsed)
+                          assert= parsed $ EdnValue :list $ [] (EdnValue :tag |router/change)
+                            EdnValue :map $ {} $
+                              EdnValue :tag |name
+                              EdnValue :tag |home
+                        (:err msg) (raise msg)
+                    (:err msg) (raise msg)
+            %{} 'TestEntry (:name |tuple-and-enum-frames)
+              :code $ quote $ do
+                assert= (normalize-wire-op-text "|:: :ping") (Result :ok "|[] :ping")
+                assert= (normalize-wire-op-text "|:: :message/send |hello") (Result :ok "|[] :message/send |hello")
+                assert= (normalize-wire-op-text "|%:: 'RemoteOp :user/log-out") (Result :ok "|[] :user/log-out")
+                assert= (normalize-wire-op-text "|%:: 'RemoteOp :message/send |hello") (Result :ok "|[] :message/send |hello")
+                let
+                    multiline-enum $ str "|%:: 'RemoteOp" &newline "|  :message/send |hello"
+                    res $ normalize-wire-op-text multiline-enum
+                  assert= res $ Result :ok "|[] :message/send |hello"
+                  match res
+                    (:ok text)
+                      assert= (edn:parse text)
+                        Result :ok $ EdnValue :list $ [] (EdnValue :tag |message/send) (EdnValue :string |hello)
+                    (:err msg) (raise msg)
+            %{} 'TestEntry (:name |legacy-trailing-unit)
+              :code $ quote $ do
+                assert= (normalize-wire-op-text "|%:: 'RemoteOp :user/log-out &unit") (Result :ok "|[] :user/log-out")
+                assert=
+                  normalize-wire-op-text $ str "|%:: 'RemoteOp :user/log-out" &newline "|  &unit"
+                  Result :ok "|[] :user/log-out"
+                assert=
+                  normalize-wire-op-text $ str "|%:: 'RemoteOp :user/log-out" &newline |&unit
+                  Result :ok "|[] :user/log-out"
+                assert= (normalize-wire-op-text "|:: :ping &unit") (Result :ok "|[] :ping")
+                assert= (normalize-wire-op-text "|[] :ping &unit") (Result :ok "|[] :ping")
+                match (normalize-wire-op-text "|%:: 'RemoteOp :user/log-out &unit")
+                  (:ok text)
+                    assert= (edn:parse text)
+                      Result :ok $ EdnValue :list $ [] (EdnValue :tag |user/log-out)
+                  (:err msg) (raise msg)
+            %{} 'TestEntry (:name |invalid-inputs)
+              :code $ quote $ do
+                let
+                    assert-err $ fn (raw)
+                      fn-type $ Fn String $ -> Unit
+                      match (normalize-wire-op-text raw)
+                        (:err _) &unit
+                        (:ok text)
+                          raise $ str "|Expected error for input, got: " text
+                  assert-err |
+                  assert-err "|   "
+                  assert-err |[]
+                  assert-err |::
+                  assert-err |%::
+                  assert-err "|%:: 'RemoteOp"
+                  assert-err "|%:: 'RemoteOp &unit"
+                  assert-err "|{} (:a 1)"
+                  assert-err "|do 42"
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns wss.wire
