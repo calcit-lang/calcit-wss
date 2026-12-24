@@ -2,6 +2,8 @@
 
 > Rust library for Calcit runtime.
 
+在 [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-wss) 中在线浏览 `calcit.cirru` 源码。
+
 ### Calcit 0.78.0 使用者影响
 
 当前模块 **0.3.12** 配对正式 Calcit **0.78.0**，将原生 `wss_metrics` FFI 边界统一为 tag-keyed `Edn::Map`，由 `wss.core/wss-metrics` 直接通过零文本序列化的 `decode-map-as` 解码为名义 `WssMetrics`（不再经过 `Edn::Struct` 与中间文本编解码）。升级时消费者须同步 CLI 并通过 Caps 重新构建当前平台的原生库（`./build.sh`），使原生导出与 `decode-map-as` 边界匹配。历史已发布模块 **0.3.11** 配对 Calcit **0.76.0**，**0.3.9** 配对正式 Calcit **0.66.0**；已发布的模块 **0.3.8** 配对 Calcit **0.66.0-rc.1**；已发布的模块 **0.3.7** 配对 Calcit **0.65.0-rc.1**；已发布的模块 **0.3.6** 配对正式 Calcit **0.64.0**；已发布的模块 **0.3.5** 配对正式 Calcit **0.63.0**；已发布的模块 **0.3.4** 配对正式 Calcit **0.62.0**，**0.3.3** 配对预发布 Calcit **0.62.0-alpha.4**，已发布的 0.3.2 配对 0.61.0，已发布的 0.3.1 配对 0.60.1，0.3.0 配对 0.60.0。WebSocket 消息、回调、取消顺序、C-safe ABI 与 `wss.realtime`/`wss.wasi` 合同保持不变。
