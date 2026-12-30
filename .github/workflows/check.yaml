@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: calcit-lang/setup-calcit@v1.6.1
+      - uses: calcit-lang/setup-calcit@v1.7.0
         with:
           tools: calcit,caps
           deps-file: deps.cirru
@@ -52,7 +52,7 @@ jobs:
         with:
           toolchain: 1.100.0
 
-      - uses: Swatinem/rust-cache@v2.9.2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - run: cargo fmt --check
 
